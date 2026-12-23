@@ -161,7 +161,10 @@ class Network:
         options.intra_op_num_threads = threads
         # Many sessions, one at a time: without this each one's threads spin while the next works.
         options.add_session_config_entry('session.intra_op.allow_spinning', '0')
-        options.add_session_config_entry('session.model_external_initializers_file_folder_path', str(weights))
+        # Through any link: ONNX Runtime refuses a checkpoint that lies outside the folder it is given.
+        real = (weights / size.file).resolve()
+        holder = real.parent if real.name == size.file else weights
+        options.add_session_config_entry('session.model_external_initializers_file_folder_path', str(holder))
         self._release = None
         if device is not None:
             # Not the shared pool: with it the WebGPU provider gives wrong numbers (19 dB, on an Apple M1).

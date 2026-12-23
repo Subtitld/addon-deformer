@@ -65,6 +65,15 @@ def test_the_graphics_card_here_gives_the_right_numbers():
         assert model.agreement(right, got) >= model.AGREE_DB
 
 
+@needs_weights
+def test_a_checkpoint_behind_a_link_works(tmp_path):
+    try:
+        (tmp_path / SMALL.file).symlink_to(weights.folder() / SMALL.file)
+    except OSError:
+        return      # Windows, without the right to make links
+    model.Network(SMALL, tmp_path, 2).run('block0_mlp', x=np.zeros((1, 2, 512), np.float32))
+
+
 def test_agreement():
     a = np.arange(10.0)
     assert model.agreement(a, a) == math.inf
