@@ -38,7 +38,7 @@ on songs, not on dialogue.
   points it at a mirror; `DEFORMER_MODEL_DIR` at a folder that already holds the
   file. While it separates, the decoded sound takes about 42 MB a minute of
   video in Subtitld's temporary folder.
-- **Memory:** about 3 GB for the small model and 6 GB for the medium one,
+- **Memory:** about 3 GB for the small model and 5 GB for the medium one,
   whatever the length of the video.
 - **On Linux, for a graphics card:** the Vulkan loader (`libvulkan.so.1`), which
   desktop systems have.
