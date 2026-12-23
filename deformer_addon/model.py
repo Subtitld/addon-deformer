@@ -41,7 +41,8 @@ from .errors import Cancelled
 log = logging.getLogger(f'{ADDON_ID}_addon.model')
 
 GPU_EP = 'WebGpuExecutionProvider'
-ROW_BYTES = 512 << 20       # attention scores held at once
+MERGE_PARTS = 8              # rows of the fusions' second half, which widens them four times
+ROW_BYTES = 128 << 20       # attention scores held at once
 AGREE_DB = 60.0             # a card's result against the processor's; a right one gives over 100
 
 
@@ -127,6 +128,24 @@ def gpu_devices() -> list:
     return _gpu_devices
 
 
+_sharing = False
+
+
+def _share_memory(ort) -> None:
+    """One pool of memory for every session of the process.
+
+    A pool for each of the dozens of sessions would add up to gigabytes. With
+    none, every step hands its matrices back to the system and has them zeroed
+    again, which took 9/10 of the time on Haiku and 1/4 on Linux.
+    """
+    global _sharing
+    if not _sharing:
+        info = ort.OrtMemoryInfo('Cpu', ort.OrtAllocatorType.ORT_ARENA_ALLOCATOR, 0, ort.OrtMemType.DEFAULT)
+        # No limit, grown by what is asked for (not doubled), default first and spare chunks.
+        ort.create_and_register_allocator(info, ort.OrtArenaCfg(0, 1, -1, -1))
+        _sharing = True
+
+
 class Network:
     """The graphs of one size, on one device."""
 
@@ -142,19 +161,23 @@ class Network:
         # Many sessions, one at a time: without this each one's threads spin while the next works.
         options.add_session_config_entry('session.intra_op.allow_spinning', '0')
         options.add_session_config_entry('session.model_external_initializers_file_folder_path', str(weights))
-        options.enable_cpu_mem_arena = False    # the arena would keep the largest matrices for good
+        _share_memory(ort)
+        options.add_session_config_entry('session.use_env_allocators', '1')
         if device is not None:
             options.add_provider_for_devices([device], {})
         self._ort, self._options = ort, options
+        self._release = ort.RunOptions()
+        self._release.add_run_config_entry('memory.enable_memory_arena_shrinkage', 'cpu:0')
         self._sessions: dict = {}
 
-    def run(self, name: str, **inputs) -> list[np.ndarray]:
+    def run(self, name: str, release: bool = True, **inputs) -> list[np.ndarray]:
+        """One graph. `release` hands the pool's spare memory back after it: not between runs of the same size."""
         session = self._sessions.get(name)
         if session is None:
             graph = (self.folder / f'{name}.onnx').read_bytes()
             kwargs = {} if self.device == 'gpu' else {'providers': ['CPUExecutionProvider']}
             session = self._sessions[name] = self._ort.InferenceSession(graph, self._options, **kwargs)
-        return session.run(None, inputs)
+        return session.run(None, inputs, self._release if release else None)
 
     def load(self) -> None:
         for path in sorted(self.folder.glob('*.onnx')):
@@ -168,7 +191,8 @@ class Network:
         head = tables[0].shape[1]
         some = max(1, ROW_BYTES // (4 * (width // head) * length * length))
         for at in range(0, len(x), some):
-            x[at:at + some] = self.run(name, x=x[at:at + some], cos=tables[0], sin=tables[1])[0]
+            last = at + some >= len(x)
+            x[at:at + some] = self.run(name, last, x=x[at:at + some], cos=tables[0], sin=tables[1])[0]
             tick(length * length * len(x[at:at + some]) * width)
         return x
 
@@ -203,13 +227,16 @@ class Network:
             streams = np.ascontiguousarray(y.transpose(1, 2, 0, 3))
             del y
             for slot in range(slots):
-                streams[slot] = self.run(f'block{block}_mlp', x=streams[slot])[0]
+                streams[slot] = self.run(f'block{block}_mlp', slot == slots - 1, x=streams[slot])[0]
         x = self.run('contract', h=streams[self.slots.index(spec.VOICE)])[0]
         del streams
         for level, skip in enumerate((skip1, skip0)):
             joined = np.concatenate([x[0].transpose(1, 2, 0), skip[0].transpose(1, 2, 0)], axis=1)
             joined = self._rows(f'fuse{level}_attention', joined, rotary(2, times, 64), lambda _n: None)
-            merged = self.run(f'fuse{level}_merge', x=joined)[0]
+            some = -(-len(joined) // MERGE_PARTS)
+            merged = np.concatenate([self.run(f'fuse{level}_merge', at + some >= len(joined), x=joined[at:at + some])[0]
+                                     for at in range(0, len(joined), some)])
+            del joined
             if cancel():
                 raise Cancelled()
             x = self.run(f'fuse{level}_up', x=np.ascontiguousarray(merged.transpose(2, 0, 1))[None])[0]
