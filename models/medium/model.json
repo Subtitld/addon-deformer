@@ -1,0 +1,22 @@
+{
+  "checkpoint": "deformer_m.pt",
+  "upstream": "479901744958475bca09d0c1e52ae088752fb056",
+  "slots": [
+    "drums",
+    "bass",
+    "vocals",
+    "piano",
+    "ac_guitar",
+    "e_guitar",
+    "wind",
+    "pitched_perc",
+    "keys",
+    "sitar",
+    "sfx",
+    "strings"
+  ],
+  "width": 768,
+  "blocks": 12,
+  "freqs": 186,
+  "times": 174
+}
