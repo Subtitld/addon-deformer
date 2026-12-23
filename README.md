@@ -51,7 +51,7 @@ Microsoft, on by default, are switched off.
 | Setting | Default | |
 |---|---|---|
 | Model | Small | Medium is more accurate, and about four times the work |
-| Run on | Automatic | the graphics card when it is faster; or always the card, or the processor |
+| Run on | Automatic | the graphics card when it is clearly faster; or always the card, or the processor |
 | CPU threads | 0 | the performance cores on a CPU that has efficiency cores too, else one per core |
 
 ## How it runs the model

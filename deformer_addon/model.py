@@ -42,6 +42,7 @@ log = logging.getLogger(f'{ADDON_ID}_addon.model')
 
 GPU_EP = 'WebGpuExecutionProvider'
 MERGE_PARTS = 8              # rows of the fusions' second half, which widens them four times
+CLEARLY = 2                 # times faster in its trial, or a card can lose over the whole network
 ROW_BYTES = 128 << 20       # attention scores held at once
 AGREE_DB = 60.0             # a card's result against the processor's; a right one gives over 100
 
@@ -132,7 +133,7 @@ _sharing = False
 
 
 def _share_memory(ort) -> None:
-    """One pool of memory for every session of the process.
+    """One pool of memory for every session on the processor.
 
     A pool for each of the dozens of sessions would add up to gigabytes. With
     none, every step hands its matrices back to the system and has them zeroed
@@ -161,13 +162,17 @@ class Network:
         # Many sessions, one at a time: without this each one's threads spin while the next works.
         options.add_session_config_entry('session.intra_op.allow_spinning', '0')
         options.add_session_config_entry('session.model_external_initializers_file_folder_path', str(weights))
-        _share_memory(ort)
-        options.add_session_config_entry('session.use_env_allocators', '1')
+        self._release = None
         if device is not None:
+            # Not the shared pool: with it the WebGPU provider gives wrong numbers (19 dB, on an Apple M1).
+            options.enable_cpu_mem_arena = False
             options.add_provider_for_devices([device], {})
+        else:
+            _share_memory(ort)
+            options.add_session_config_entry('session.use_env_allocators', '1')
+            self._release = ort.RunOptions()
+            self._release.add_run_config_entry('memory.enable_memory_arena_shrinkage', 'cpu:0')
         self._ort, self._options = ort, options
-        self._release = ort.RunOptions()
-        self._release.add_run_config_entry('memory.enable_memory_arena_shrinkage', 'cpu:0')
         self._sessions: dict = {}
 
     def run(self, name: str, release: bool = True, **inputs) -> list[np.ndarray]:
@@ -264,7 +269,7 @@ def agreement(right: np.ndarray, other: np.ndarray) -> float:
 
 
 def choose(size: spec.Size, weights: Path, threads: int, wanted: str = 'auto') -> Network:
-    """The network on the device `wanted`: 'cpu', 'gpu', or 'auto' for the faster one.
+    """The network on the device `wanted`: 'cpu', 'gpu', or 'auto' for a card that is clearly faster.
 
     A card whose numbers are wrong is never used, even when asked for by name.
     """
@@ -290,6 +295,6 @@ def choose(size: spec.Size, weights: Path, threads: int, wanted: str = 'auto') -
         if close < AGREE_DB:
             log.warning('that graphics card gives wrong results; not using it')
             continue
-        if wanted == 'gpu' or took < cpu_took:
+        if wanted == 'gpu' or took * CLEARLY < cpu_took:
             return gpu
     return cpu

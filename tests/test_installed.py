@@ -66,6 +66,7 @@ def test_self_test():
     print(report)
     assert report['ok'] and report['graphs'] == {'small': 26, 'medium': 44}
     assert report['trial']['small'], 'the network was not tried'
+    assert 'gives wrong results' not in done.stderr
 
 
 def test_hello_errors_and_a_silent_video(addon, tmp_path):

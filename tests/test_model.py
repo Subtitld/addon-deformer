@@ -52,6 +52,19 @@ def test_onnx_runtime_sends_nothing_to_microsoft():
     assert done.stdout.split() == ['1', 'False']
 
 
+@needs_weights
+def test_the_graphics_card_here_gives_the_right_numbers():
+    """Any card will do, a software one or none included: what may not happen is wrong numbers."""
+    right, _took = model.Network(SMALL, weights.folder(), 4).trial()
+    for device in model.gpu_devices():
+        try:
+            got, _took = model.Network(SMALL, weights.folder(), 4, device).trial()
+        except Exception as exc:  # noqa: BLE001 - a driver that does not work is not used
+            print('no result:', exc)
+            continue
+        assert model.agreement(right, got) >= model.AGREE_DB
+
+
 def test_agreement():
     a = np.arange(10.0)
     assert model.agreement(a, a) == math.inf
@@ -75,6 +88,7 @@ RIGHT = np.linspace(-1, 1, 50)
 @pytest.mark.parametrize('output, took, wanted, chosen', [
     (RIGHT, 0.1, 'auto', 'gpu'),                    # right and faster
     (RIGHT, 9.0, 'auto', 'cpu'),                    # right but slower
+    (RIGHT, 0.8, 'auto', 'cpu'),                    # right, but hardly faster
     (RIGHT, 9.0, 'gpu', 'gpu'),                     # asked for by name
     (RIGHT * 1.1, 0.1, 'auto', 'cpu'),              # wrong numbers
     (RIGHT * 1.1, 0.1, 'gpu', 'cpu'),               # wrong numbers, even when asked for
