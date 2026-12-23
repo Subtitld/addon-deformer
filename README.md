@@ -17,7 +17,11 @@ separation: each claims its own sound, which keeps it out of the voice.
 ## Is it for you?
 
 It wants a graphics card. It runs on NVIDIA, AMD, Intel and Apple ones; without
-a card, or on one built into the processor, it is very slow: SPEED_PLACEHOLDER
+a card it is very slow. On a two-core processor the small model took about four
+minutes for each three seconds of sound, which makes about an hour and a half
+for one minute of video; more cores shorten it. The graphics built into an Intel
+desktop processor were slower still than the processor, and the add-on then
+leaves them alone. Speed on a separate card has not been measured yet.
 
 For a whole film on a processor, use the
 [HTDemucs add-on](https://github.com/Subtitld/addon-htdemucs), which takes about
