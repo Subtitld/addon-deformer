@@ -176,7 +176,7 @@ def main(argv=None) -> int:
     model = load_model(args.checkpoint)
     config = model.cfg
     freqs, times = config.latent_shape()
-    slots, width, slot = len(config.sources), config.slot_width, config.sources.index(SLOT)
+    width, slot = config.slot_width, config.sources.index(SLOT)
     offsets = tensor_offsets(args.checkpoint)
     folder = ROOT / 'models' / args.size
     folder.mkdir(parents=True, exist_ok=True)

@@ -12,6 +12,9 @@ inputs (tools/make_reference.py).
 from __future__ import annotations
 
 import math
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +43,13 @@ def test_every_size_has_its_graphs():
         assert network.info['checkpoint'] == spec.SIZES[name].file and network.slots.index(spec.VOICE) == 2
         assert files == {f'block{i}_{part}' for i in range(blocks) for part in ('time', 'freq', 'mlp')} | {
             f'fuse{i}_{part}' for i in range(2) for part in ('attention', 'merge', 'up')} | {'encoder', 'contract'}
+
+
+def test_onnx_runtime_sends_nothing_to_microsoft():
+    code = 'import deformer_addon, os, sys; print(os.environ["ORT_DISABLE_TELEMETRY"], "onnxruntime" in sys.modules)'
+    done = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=True,
+                          cwd=Path(__file__).parents[1], env={**os.environ, 'ORT_DISABLE_TELEMETRY': '0'})
+    assert done.stdout.split() == ['1', 'False']
 
 
 def test_agreement():
